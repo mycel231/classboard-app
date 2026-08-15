@@ -1,36 +1,35 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# classboard
 
-## Getting Started
+A class schedule and assignment tracker, backed by Supabase.
 
-First, run the development server:
+## Backend
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+The database schema already exists in your Supabase project (`mycel231's Project`, region ap-southeast-1):
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- `classes` — name, day, start/end time, location, color
+- `assignments` — title, due date, status, optional link to a class
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Both tables have row-level security enabled, scoped to `auth.uid()`, so each signed-in user only sees their own data.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Setup
 
-## Learn More
+1. Install dependencies:
+   ```
+   npm install
+   ```
+2. Copy the env template and fill in your project's URL and anon key (Supabase dashboard → Project Settings → API):
+   ```
+   cp .env.local.example .env.local
+   ```
+3. In the Supabase dashboard, go to **Authentication → Providers → Email** and make sure "Confirm email" / magic link sign-in is enabled (it is by default). No extra config needed for the email OTP flow used here.
+4. Run the dev server:
+   ```
+   npm run dev
+   ```
+5. Open http://localhost:3000, enter your email, and click the link Supabase sends you.
 
-To learn more about Next.js, take a look at the following resources:
+## Notes
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Auth is passwordless (magic link) — no separate sign-up flow needed, first sign-in creates the account.
+- All reads/writes go straight to Supabase via `@supabase/supabase-js`; there's no separate API layer yet.
+- Next step for automation: once this is deployed, n8n (or Supabase's own scheduled Edge Functions) can read/write these same tables — see the schema above for what to hook into.

@@ -1,69 +1,187 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useEffect, useMemo, useState } from "react";
+import { Session } from "@supabase/supabase-js";
+import { CalendarDays, ListChecks, Sun, LogOut } from "lucide-react";
+import { supabase } from "@/lib/supabase";
+import { AssignmentRow, ClassRow, daysUntil, timeToMinutes } from "@/lib/types";
+import AuthGate from "@/components/AuthGate";
+import TodayView from "@/components/TodayView";
+import ScheduleView from "@/components/ScheduleView";
+import AssignmentsView from "@/components/AssignmentsView";
+import ClassFormModal, { NewClass } from "@/components/ClassFormModal";
+import TaskFormModal, { NewAssignment } from "@/components/TaskFormModal";
+
+export default function Page() {
+  const [session, setSession] = useState<Session | null | undefined>(undefined);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => setSession(s));
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
+  if (session === undefined) {
+    return <div style={{ minHeight: "100vh" }} />;
+  }
+  if (!session) {
+    return <AuthGate />;
+  }
+  return <ClassBoard />;
+}
+
+function ClassBoard() {
+  const [tab, setTab] = useState<"today" | "schedule" | "assignments">("today");
+  const [classes, setClasses] = useState<ClassRow[]>([]);
+  const [assignments, setAssignments] = useState<AssignmentRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showClassForm, setShowClassForm] = useState(false);
+  const [showTaskForm, setShowTaskForm] = useState(false);
+
+  async function refresh() {
+    const [{ data: c }, { data: a }] = await Promise.all([
+      supabase.from("classes").select("*").order("day").order("start_time"),
+      supabase.from("assignments").select("*").order("due_date"),
+    ]);
+    setClasses((c as ClassRow[]) ?? []);
+    setAssignments((a as AssignmentRow[]) ?? []);
+    setLoading(false);
+  }
+
+  useEffect(() => {
+    refresh();
+  }, []);
+
+  const todayIdx = (new Date().getDay() + 6) % 7; // Mon=0 ... Sun=6
+
+  const todayClasses = useMemo(
+    () => classes.filter((c) => c.day === todayIdx).sort((a, b) => timeToMinutes(a.start_time) - timeToMinutes(b.start_time)),
+    [classes, todayIdx]
+  );
+
+  const classById = (id: string | null) => classes.find((c) => c.id === id);
+
+  const withClassName = (a: AssignmentRow) => ({ ...a, className: classById(a.class_id)?.name });
+
+  const sortedAssignments = useMemo(() => [...assignments].sort((a, b) => a.due_date.localeCompare(b.due_date)).map(withClassName), [assignments, classes]);
+
+  const upcoming = sortedAssignments.filter((a) => a.status !== "done" && daysUntil(a.due_date) <= 7);
+
+  async function addClass(cls: NewClass) {
+    const { error } = await supabase.from("classes").insert({
+      name: cls.name,
+      day: cls.day,
+      start_time: cls.start_time,
+      end_time: cls.end_time,
+      location: cls.location || null,
+      color: cls.color,
+    });
+    if (!error) {
+      setShowClassForm(false);
+      refresh();
+    }
+  }
+
+  async function removeClass(id: string) {
+    await supabase.from("classes").delete().eq("id", id);
+    refresh();
+  }
+
+  async function addAssignment(a: NewAssignment) {
+    const { error } = await supabase.from("assignments").insert({
+      title: a.title,
+      class_id: a.class_id,
+      due_date: a.due_date,
+      status: "todo",
+    });
+    if (!error) {
+      setShowTaskForm(false);
+      refresh();
+    }
+  }
+
+  async function toggleAssignment(id: string) {
+    const current = assignments.find((a) => a.id === id);
+    if (!current) return;
+    const nextStatus = current.status === "done" ? "todo" : "done";
+    setAssignments((prev) => prev.map((a) => (a.id === id ? { ...a, status: nextStatus } : a)));
+    await supabase.from("assignments").update({ status: nextStatus }).eq("id", id);
+  }
+
+  async function removeAssignment(id: string) {
+    await supabase.from("assignments").delete().eq("id", id);
+    refresh();
+  }
+
+  async function signOut() {
+    await supabase.auth.signOut();
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
+    <div style={{ width: "100%" }}>
+      <div style={{ maxWidth: 720, margin: "0 auto", padding: "28px 20px 60px" }}>
+        <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 24 }}>
+          <h1 className="cb-font chalk-underline" style={{ fontSize: 26, fontWeight: 600, color: "#EDEAE0" }}>
+            classboard
           </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <span className="cb-mono" style={{ fontSize: 12, color: "rgba(237,234,224,0.5)" }}>
+              {new Date().toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}
+            </span>
+            <button
+              onClick={signOut}
+              aria-label="Sign out"
+              style={{ background: "none", border: "none", color: "rgba(237,234,224,0.4)", cursor: "pointer", display: "flex" }}
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+              <LogOut size={15} />
+            </button>
+          </div>
+        </div>
+
+        <div style={{ display: "flex", gap: 6, marginBottom: 24, borderBottom: "1px solid rgba(237,234,224,0.15)" }}>
+          {[
+            { id: "today" as const, label: "Today", icon: Sun },
+            { id: "schedule" as const, label: "Schedule", icon: CalendarDays },
+            { id: "assignments" as const, label: "Assignments", icon: ListChecks },
+          ].map((t) => (
+            <button
+              key={t.id}
+              onClick={() => setTab(t.id)}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                padding: "8px 14px",
+                background: "transparent",
+                border: "none",
+                borderBottom: tab === t.id ? "2px solid #E8C468" : "2px solid transparent",
+                color: tab === t.id ? "#E8C468" : "rgba(237,234,224,0.6)",
+                fontSize: 14,
+                fontWeight: 500,
+                cursor: "pointer",
+              }}
             >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+              <t.icon size={15} />
+              {t.label}
+            </button>
+          ))}
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+
+        {loading ? (
+          <div style={{ padding: 40, textAlign: "center", color: "rgba(237,234,224,0.4)", fontSize: 13 }}>Loading...</div>
+        ) : (
+          <>
+            {tab === "today" && <TodayView classes={todayClasses} assignments={upcoming} onToggle={toggleAssignment} />}
+            {tab === "schedule" && <ScheduleView classes={classes} onAdd={() => setShowClassForm(true)} onRemove={removeClass} />}
+            {tab === "assignments" && (
+              <AssignmentsView assignments={sortedAssignments} onAdd={() => setShowTaskForm(true)} onToggle={toggleAssignment} onRemove={removeAssignment} />
+            )}
+          </>
+        )}
+      </div>
+
+      {showClassForm && <ClassFormModal onClose={() => setShowClassForm(false)} onSubmit={addClass} />}
+      {showTaskForm && <TaskFormModal classes={classes} onClose={() => setShowTaskForm(false)} onSubmit={addAssignment} />}
     </div>
   );
 }
