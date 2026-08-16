@@ -2,7 +2,7 @@ export type ClassRow = {
   id: string;
   user_id: string;
   name: string;
-  day: number; // 0 = Mon ... 6 = Sun
+  day: number; // 0 = Mon ... 5 = Sat
   start_time: string; // "HH:MM:SS"
   end_time: string;
   location: string | null;
@@ -20,7 +20,7 @@ export type AssignmentRow = {
   created_at: string;
 };
 
-export const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+export const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export const COLORS = [
   { name: "chalk yellow", hex: "#E8C468" },

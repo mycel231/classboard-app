@@ -11,6 +11,7 @@ import ScheduleView from "@/components/ScheduleView";
 import AssignmentsView from "@/components/AssignmentsView";
 import ClassFormModal, { NewClass } from "@/components/ClassFormModal";
 import TaskFormModal, { NewAssignment } from "@/components/TaskFormModal";
+import ImportScheduleModal, { ParsedClass } from "@/components/ImportScheduleModal";
 
 export default function Page() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
@@ -37,6 +38,7 @@ function ClassBoard() {
   const [loading, setLoading] = useState(true);
   const [showClassForm, setShowClassForm] = useState(false);
   const [showTaskForm, setShowTaskForm] = useState(false);
+  const [showImport, setShowImport] = useState(false);
 
   async function refresh() {
     const [{ data: c }, { data: a }] = await Promise.all([
@@ -85,6 +87,22 @@ function ClassBoard() {
   async function removeClass(id: string) {
     await supabase.from("classes").delete().eq("id", id);
     refresh();
+  }
+
+  async function importClasses(classes: (ParsedClass & { color: string })[]) {
+    const rows = classes.map((c) => ({
+      name: c.name,
+      day: c.day,
+      start_time: c.start_time,
+      end_time: c.end_time,
+      location: c.location,
+      color: c.color,
+    }));
+    const { error } = await supabase.from("classes").insert(rows);
+    if (!error) {
+      setShowImport(false);
+      refresh();
+    }
   }
 
   async function addAssignment(a: NewAssignment) {
@@ -172,7 +190,7 @@ function ClassBoard() {
         ) : (
           <>
             {tab === "today" && <TodayView classes={todayClasses} assignments={upcoming} onToggle={toggleAssignment} />}
-            {tab === "schedule" && <ScheduleView classes={classes} onAdd={() => setShowClassForm(true)} onRemove={removeClass} />}
+            {tab === "schedule" && <ScheduleView classes={classes} onAdd={() => setShowClassForm(true)} onImport={() => setShowImport(true)} onRemove={removeClass} />}
             {tab === "assignments" && (
               <AssignmentsView assignments={sortedAssignments} onAdd={() => setShowTaskForm(true)} onToggle={toggleAssignment} onRemove={removeAssignment} />
             )}
@@ -182,6 +200,7 @@ function ClassBoard() {
 
       {showClassForm && <ClassFormModal onClose={() => setShowClassForm(false)} onSubmit={addClass} />}
       {showTaskForm && <TaskFormModal classes={classes} onClose={() => setShowTaskForm(false)} onSubmit={addAssignment} />}
+      {showImport && <ImportScheduleModal onClose={() => setShowImport(false)} onImport={importClasses} />}
     </div>
   );
 }

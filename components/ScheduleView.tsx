@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment } from "react";
-import { Plus } from "lucide-react";
+import { Plus, Upload } from "lucide-react";
 import { EmptyState, btnStyle } from "./Bits";
 import { ClassRow, DAYS, fmtTime, timeToMinutes } from "@/lib/types";
 
@@ -10,15 +10,20 @@ const HOURS = Array.from({ length: 13 }, (_, i) => i + 7); // 7am - 7pm
 export default function ScheduleView({
   classes,
   onAdd,
+  onImport,
   onRemove,
 }: {
   classes: ClassRow[];
   onAdd: () => void;
+  onImport: () => void;
   onRemove: (id: string) => void;
 }) {
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 12 }}>
+      <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginBottom: 12 }}>
+        <button onClick={onImport} style={btnStyle}>
+          <Upload size={14} /> Import from PDF
+        </button>
         <button onClick={onAdd} style={btnStyle}>
           <Plus size={14} /> Add class
         </button>
